@@ -17,6 +17,8 @@ export default function robots(): MetadataRoute.Robots {
       // pro kohokoli bez site_access cookie, viz isCsPreviewPath).
       disallow: ['/admin', '/api', '/kosik', '/dekujeme', '/ko', '/ja', '/zh-Hans', '/zh-Hant'],
     },
-    sitemap: `${SITE_URL}/sitemap.xml`,
+    // Při zapnutém MAINTENANCE_MODE (e-shop odpojen) sitemap neodkazujeme - proxy.ts
+    // na ni stejně vrací 404. Allow necháváme, aby crawler viděl noindex na /rekonstrukce.
+    ...(process.env.MAINTENANCE_MODE === 'true' ? {} : { sitemap: `${SITE_URL}/sitemap.xml` }),
   };
 }
