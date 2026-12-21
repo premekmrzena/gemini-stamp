@@ -49,9 +49,24 @@ function isCsPreviewPath(pathname: string): boolean {
 // "site_access" cookie navíc - bez ohledu na MAINTENANCE_MODE, i po ostrém
 // spuštění - odemyká /cs, aby si ho autor mohl dál prohlížet, ale zákazníci
 // se k němu nikdy nedostanou.
+// Strojově čtené soubory, které by jinak (díky příponě .xml) gate úplně minuly:
+// Google Merchant feed a sitemap. Při zapnutém MAINTENANCE_MODE dostanou čistou
+// 404, ne HTML stránku /rekonstrukce - Merchant Center ani vyhledávače tak nedostanou
+// seznam produktů/URL, které vedou na zavřený web (e-shop odpojen 2026-12-21).
+function isMachineFeedPath(pathname: string): boolean {
+  return pathname === '/sitemap.xml' || pathname.startsWith('/feed/');
+}
+
 export function proxy(request: NextRequest) {
   const gateCookie = request.cookies.get(GATE_COOKIE);
   const authorized = !!gateCookie?.value && gateCookie.value === process.env.SITE_ACCESS_PASSWORD;
+
+  if (isMachineFeedPath(request.nextUrl.pathname)) {
+    if (process.env.MAINTENANCE_MODE === 'true' && !authorized) {
+      return new NextResponse('Not found', { status: 404 });
+    }
+    return NextResponse.next();
+  }
 
   if (process.env.MAINTENANCE_MODE === 'true' && !authorized) {
     const { pathname } = request.nextUrl;
@@ -95,5 +110,9 @@ export const config = {
     // stejně jako api/* - viz [[project_stripe_alt_payment_methods]] v paměti) a jakýkoli
     // soubor s příponou (obrázky, video, favicon, sitemap.xml, robots.txt...).
     '/((?!api/stripe-webhook|api/idoklad-webhook|api/site-access|_next/static|_next/image|rekonstrukce|\\.well-known/apple-developer-merchantid-domain-association|.*\\..*).*)',
+    // ...ale feed a sitemap (mají příponu, takže je výraz výše vynechá) gate projít musí,
+    // viz isMachineFeedPath.
+    '/sitemap.xml',
+    '/feed/:path*',
   ],
 };
